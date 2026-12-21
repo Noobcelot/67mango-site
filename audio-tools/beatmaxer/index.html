@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffcc">
+  <title>Beatmaxer — Tempo mapper for REAPER</title>
+  <meta name="description" content="Map a song to measures, audition the click and export a REAPER session with the recording, tempo changes and confidence markers. All audio stays in your browser.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='0' fill='%2329297d'/%3E%3Cpath d='M7 21v3m6-11v14m7-20v26m7-19v13m6-9v4' stroke='white' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="mast">
+    <div class="mango-masthead">67mango.com</div>
+    <a class="brand" href="#beatmaxer">Beatmaxer</a>
+    <span class="subtitle">:: REAPER TEMPO MAPPER ::</span>
+    <div class="spacer"></div>
+    <div class="nav-controls">
+      <button id="help">How it works</button>
+      <button id="docs" type="button" aria-haspopup="dialog" aria-controls="modal">docs</button>
+      <button class="primary" id="upload">Upload audio</button>
+      <button id="trim">Trim audio</button>
+      <button id="export">Export to REAPER</button>
+    </div>
+  </header>
+  <main class="wrap" id="beatmaxer">
+    <section class="song" aria-label="Current audio">
+      <div class="track-info">
+        <div class="track"><img id="cover" src="beatmaxer.webp" alt="" width="64" height="64">
+          <div class="trackdata">
+            <div class="title"><h1 id="title">test audio</h1><span id="demoTag">Demo</span></div>
+            <div id="meta"></div>
+          </div>
+        </div>
+        <p class="track-subtitle">It's not like I want to tempo map your song or anything...</p>
+      </div>
+      <div class="stats" aria-label="Map summary">
+      <div class="stat"><div><div class="caption">Average tempo <span id="halfMode" title="Half time" aria-label="Half time" hidden>½×</span></div><strong id="bpm"></strong> <span class="unit">BPM</span></div><svg id="trend" viewBox="0 0 102 40" aria-hidden="true"></svg></div>
+      <div class="stat" id="keyStat"><div><div class="caption">Guessed key</div><strong id="key"></strong></div></div>
+      <div class="stat"><div><div class="caption">Time signature</div><strong id="sign"></strong></div></div>
+      <div class="stat"><div><div class="caption">Measures</div><strong id="count"></strong></div></div>
+      <div class="stat"><div><div class="caption">Overall confidence<button id="explain" class="flat icon" aria-label="How confidence is calculated" title="How confidence is calculated"><i data-i="info"></i></button></div><strong id="score"></strong></div><div class="gauge" id="gauge" hidden><i data-i="check"></i></div></div>
+    </div>
+    </section>
+    <section class="card player" aria-label="Audio player">
+      <div class="panelhead">
+        <div><div class="step">01 / TIMELINE</div><h2>Audio waveform</h2></div>
+      <div class="transport">
+        <div class="leftplay">
+          <div class="controls">
+            <button class="icon flat skip" id="prev" aria-label="Previous measure" title="Previous measure (Left arrow)"><i data-i="prev"></i></button>
+            <button class="round primary" id="play" aria-label="Play" title="Play or pause (Space)"><i data-i="play"></i></button>
+            <button class="icon flat skip" id="next" aria-label="Next measure" title="Next measure (Right arrow)"><i data-i="next"></i></button>
+            <button class="icon flat" id="loop" aria-label="Loop playback" title="Loop playback (L)" aria-pressed="false"><i data-i="repeat"></i></button>
+          </div>
+          <span class="rule"></span>
+          <div class="clock"><span id="now">00:00.000</span><span class="slash">/</span><span id="total"></span></div>
+        </div>
+        <div class="rightplay">
+          <button class="flat" id="metro" aria-pressed="false" title="Toggle metronome (M)"><i data-i="metronome"></i>Metronome<span class="switch"></span></button>
+          <div class="click-volume" title="Metronome volume">
+            <label for="clickVolume">Volume</label>
+            <input id="clickVolume" aria-label="Metronome volume" type="range" min="0" max="100" value="50" step="1">
+            <output id="clickLevel" for="clickVolume">50%</output>
+          </div>
+          <span class="rule"></span>
+          <div class="zoom">
+            <button class="flat icon" id="out" title="Zoom out" aria-label="Zoom out"><i data-i="zoomOut"></i></button>
+            <input type="range" id="zoom" min="0" max="100" step="1" value="0" aria-label="Waveform zoom">
+            <button class="flat icon" id="in" title="Zoom in" aria-label="Zoom in"><i data-i="zoomIn"></i></button>
+          </div>
+        </div>
+      </div>
+      </div>
+      <div id="wavebox">
+        <div id="surface" tabindex="0" role="slider" aria-label="Seek in recording" aria-valuemin="0" aria-valuenow="0" aria-valuemax="50">
+          <canvas id="wave"></canvas>
+          <div id="cursor"></div>
+          <div id="hoverCursor" hidden><span></span></div>
+        </div>
+        <input id="scroll" type="range" min="0" max="10000" value="0" aria-label="Scroll waveform" hidden>
+      </div>
+    </section>
+    <div id="notice" hidden></div>
+    <section class="map card" aria-label="Measure map">
+      <div class="maphead">
+        <div><div class="step">02 / ANALYSIS</div><h2>Measure map</h2></div>
+        <div class="tools">
+          <button id="settings" class="flat">Map settings</button>
+          <div class="picker"><select id="filter" aria-label="Filter measures">
+            <option value="all">All measures</option><option value="low">Needs review</option><option value="high">High confidence</option>
+          </select><i data-i="chev"></i></div>
+        </div>
+      </div>
+      <div class="twrap">
+        <table>
+          <thead><tr>
+            <th class="idcol">Measure</th><th class="snippet">Waveform</th><th>Start time</th><th>Tempo <span>(BPM)</span></th><th class="signature">Time signature</th><th>Confidence</th><th class="editcol" aria-label="Edit"></th>
+          </tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <div id="empty" hidden></div>
+      </div>
+      <div class="paginator"><div id="showing"></div><div class="pages">
+        <button class="icon" aria-label="Previous page" id="pageprev"><i data-i="back"></i></button><span id="page"></span><button class="icon" aria-label="Next page" id="pagenext"><i data-i="forward"></i></button>
+      </div></div>
+    </section>
+    <footer><span class="mango-badge">67mango.com</span><span>Audio stays on this device</span><button class="flat" id="shortcuts">Keyboard shortcuts</button></footer>
+  </main>
+  <input id="file" type="file" accept=".mp3,.wav,.aac,.m4a,audio/mpeg,audio/wav,audio/x-wav,audio/aac,audio/mp4" hidden>
+  <template id="docsTemplate">
+    <article class="tech-docs">
+      <p>Beatmaxer finds note attacks, tracks the pulse and groups beats into measures. Your browser does all the processing. Move the playhead and reopen docs to inspect a different measure.</p>
+      <section class="doc-example" aria-labelledby="docMeasure">
+        <div class="doc-heading"><h3 id="docMeasure"></h3><span id="docStart"></span></div>
+        <ol id="docPulses" aria-label="Metronome pulse lengths"></ol>
+        <p>Each block spans one pulse. BPM counts quarter notes per minute, excluding extra time on a held beat.</p>
+        <div class="doc-formula" id="docFormula"></div>
+      </section>
+      <details>
+        <summary>Audio, trimming and note attacks</summary>
+        <p>After decoding the file, Beatmaxer measures the root mean square (RMS) amplitude in roughly 5 ms blocks. It compares each block with the loudest one and suggests trimming quiet edges below 0.32% of that level. Check quiet intros and fading tails by ear.</p>
+        <p>For analysis, Beatmaxer makes a normalized mono copy at roughly 11 kHz. Every 5 ms, a fast Fourier transform (FFT) measures the frequencies in a 256-sample Hann window. A rise in energy across frequency bands is called <strong>spectral flux</strong>. Peaks above the local background suggest attacks such as a kick or a guitar pick.</p>
+        <p>The detector refines sharp attacks using 1 ms amplitude measurements. Playback and export use the original decoded channels.</p>
+      </details>
+      <details>
+        <summary>Tempo, beat one and time signatures</summary>
+        <p>Every two seconds, Beatmaxer compares up to 7.3 seconds of attack data with time-shifted copies of itself. This is <strong>autocorrelation</strong>. A strong match at 0.5 seconds suggests 120 pulses per minute. Matches at multiples of that interval reinforce the estimate.</p>
+        <p><strong>Dynamic programming</strong> finds a sequence of local tempos that balances those matches against abrupt changes. A second pass places beats near strong attacks while penalizing large deviations from the local pulse. A tempo hint narrows the search and still allows drift.</p>
+        <p>To find beat one, the analyzer compares recurring accents and bass energy at each possible starting position in groups of 3, 4, 5 or 7 beats. Strong triplet subdivisions can suggest 6/8. A repeated change in accent spacing can trigger a meter change. Use Map settings to specify a meter or first downbeat.</p>
+        <p>A measure normally runs from one downbeat to the next. For the last measure, the analyzer estimates a full bar from recent beats. Quarter notes per measure equal 4 × numerator ÷ denominator. In 6/8, three quarter notes span two dotted-quarter clicks. Average tempo is the arithmetic mean of the measure BPMs.</p>
+      </details>
+      <details>
+        <summary>Live pauses and Half time</summary>
+        <p>When an attack arrives unusually late, Beatmaxer checks the energy in the gap and the pulse on both sides. It can track the returning phrase independently and use its accents to locate beat one, even after a pickup.</p>
+        <p>Yellow shading marks extra time on a single pulse. A 4/4 measure lasting 3.30 seconds with a 1.30-second hold has 2.00 seconds of regular playing time, or 120 BPM. A gap close to a whole number of measures may count as a rest. Use the pencil to adjust a hold.</p>
+        <p>If the detector follows eighth notes as quarter notes, a 70 BPM song can read as 140 BPM. <strong>Half time</strong> groups pairs of detected beats after applying any tempo hint. Two compatible 4/4 bars become one slower bar. The click and MIDI grid follow that count while the recording plays at its original speed.</p>
+      </details>
+      <details>
+        <summary>Confidence scores and review flags</summary>
+        <p>The percentage measures how well the grid fits the audio. These six signals contribute to the initial score.</p>
+        <dl class="doc-weights">
+          <div><dt>Beat matches near expected times</dt><dd>32%</dd></div>
+          <div><dt>Support for beat one from nearby accents</dt><dd>26%</dd></div>
+          <div><dt>Timing precision</dt><dd>14%</dd></div>
+          <div><dt>Strength of the repeating pulse</dt><dd>14%</dd></div>
+          <div><dt>Attack strength</dt><dd>9%</dd></div>
+          <div><dt>Clarity of the meter</dt><dd>5%</dd></div>
+        </dl>
+        <p>Beatmaxer compares accents up to three measures on either side, stopping at a marked restart or meter change. Sparse evidence and incomplete bars lower the score. A hold multiplies it by 0.78. Weak support for beat one caps it at 77%. The usual ceiling is 99%.</p>
+        <p><strong>Review</strong> shows measures below 80%. Overall confidence averages all the rounded measure scores, including hidden rows. A high score can still accompany a half-time or double-time reading.</p>
+      </details>
+      <details>
+        <summary>Guessed key</summary>
+        <p>Longer FFT windows sample the selection at up to 480 positions. Beatmaxer looks for distinct pitches between roughly 48 and 1,900 Hz, reduces the influence of overtones and estimates the recording’s tuning relative to A = 440 Hz.</p>
+        <p>It groups pitches across octaves into 12 note classes, so every C contributes to the same total. This <strong>chroma profile</strong> is compared with 12 major and 12 minor patterns. Bass notes and the opening chord give extra evidence for the tonic.</p>
+        <p>The result describes the whole selection. Relative keys such as C major and A minor share notes and can be hard to distinguish. Weak pitch evidence produces <strong>Unclear</strong>. Trim to a single section to check a key change.</p>
+      </details>
+      <details>
+        <summary>Metronome and REAPER export</summary>
+        <p>The waveform, Web Audio metronome and export use the same pulse times. The higher click marks the downbeat. The metronome has its own volume control and stays out of the exported WAV.</p>
+        <p>The ZIP contains a 24-bit PCM WAV of the selected audio and a REAPER project (.RPP). Each downbeat gets a tempo and time signature point plus a regular marker with its measure number and confidence. Extra tempo points inside a measure handle holds and tempo changes without starting a new bar.</p>
+        <p>A lead-in preserves any audio before the first downbeat. The audio item plays at its original rate. The empty MIDI track follows the tempo grid. Extract both files into the same folder so REAPER can find the WAV.</p>
+      </details>
+      <div class="dialog-actions"><button class="primary" data-close>Close docs</button></div>
+    </article>
+  </template>
+  <dialog id="modal" aria-labelledby="dialogTitle">
+    <div class="modalhead"><h2 id="dialogTitle"></h2><button class="flat icon" id="close" aria-label="Close dialog"><i data-i="x"></i></button></div>
+    <div id="content"></div>
+  </dialog>
+  <div id="drag" hidden><div><i data-i="upload"></i>Drop your audio here<small>MP3, WAV or AAC</small></div></div>
+  <div id="toast" role="status" hidden></div>
+  <script src="analysis.js"></script>
+  <script src="project.js"></script>
+  <script src="preview.js"></script>
+  <script src="aac.js"></script>
+  <script src="ui.js"></script>
+  <script type="application/octet-stream" id="demoWave"></script>
+  <script src="editor.js"></script>
+</body>
+</html>
